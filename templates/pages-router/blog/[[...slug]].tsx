@@ -1,7 +1,9 @@
 import { GetServerSideProps } from 'next';
 import Head from 'next/head';
-import { DropInBlogProvider, DropInBlogContent, RenderedResponse } from '@dropinblog/react-core';
-import { createNextServerClient, getMetadata, HeadElements } from '@dropinblog/react-nextjs';
+import Script from 'next/script';
+import { createElement } from 'react';
+import { buildHeadDescriptors, DropInBlogContent, RenderedResponse } from '@dropinblog/react-core';
+import { createNextServerClient, extractStylesAndScripts } from '@dropinblog/react-nextjs';
 
 interface Props {
   data: RenderedResponse;
@@ -65,21 +67,43 @@ export const getServerSideProps: GetServerSideProps<Props> = async (context) => 
 };
 
 export default function BlogPage({ data }: Props) {
-  const metadata = getMetadata({ data, blogBaseUrl: '/blog' });
+  const descriptors = buildHeadDescriptors(data.head_data, data.head_items);
+  const isStylesheet = ({ tag, attributes }: (typeof descriptors)[number]) =>
+    tag === 'link' && attributes?.rel === 'stylesheet';
+  const seoTags = descriptors.filter(
+    d => ['title', 'meta', 'link'].includes(d.tag) && !isStylesheet(d)
+  );
+  const { styles, scripts } = extractStylesAndScripts({ data, blogBaseUrl: '/blog' });
+  // The search script attaches to the search dialog and never runs again, so
+  // it waits for the first page that has one.
+  const hasSearchDialog = data.body_html?.includes('dib-search-dialog');
+  const externalScripts = scripts.filter(
+    s => s.src && (s.src !== data.head_data?.js_search || hasSearchDialog)
+  );
 
   return (
     <>
+      {/* next/head ignores components on client-side navigation, so these are plain elements */}
       <Head>
-        <title>{metadata.title as string}</title>
-        {metadata.description && <meta name="description" content={metadata.description} />}
-        <HeadElements data={data} blogBaseUrl="/blog" />
+        {seoTags.map(({ tag, attributes, content }, index) =>
+          createElement(tag, { key: `dib-${index}`, ...attributes }, content)
+        )}
+        {scripts.filter(s => s.content).map(({ type, content }, index) => (
+          <script
+            key={`dib-inline-${index}`}
+            type={type}
+            dangerouslySetInnerHTML={{ __html: content || '' }}
+          />
+        ))}
       </Head>
-      <DropInBlogProvider
-        blogId={process.env.NEXT_PUBLIC_DROPINBLOG_BLOG_ID}
-        apiKey={process.env.NEXT_PUBLIC_DROPINBLOG_API_KEY}
-      >
-        <DropInBlogContent bodyHtml={data.body_html} />
-      </DropInBlogProvider>
+      {descriptors.filter(isStylesheet).map(({ attributes }) => (
+        <link key={attributes?.href} rel="stylesheet" href={attributes?.href} />
+      ))}
+      <style dangerouslySetInnerHTML={{ __html: styles }} suppressHydrationWarning />
+      <DropInBlogContent bodyHtml={data.body_html} />
+      {externalScripts.map(({ src, type }) => (
+        <Script key={src} src={src} type={type} strategy="afterInteractive" />
+      ))}
     </>
   );
 }
