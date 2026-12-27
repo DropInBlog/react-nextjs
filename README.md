@@ -57,6 +57,14 @@ This will create all necessary blog pages in your Next.js project:
 - `/blog/feed/category/[slug]` - Category RSS feeds
 - `/blog/feed/author/[slug]` - Author RSS feeds
 
+If your project uses a `src` folder, the pages are created there.
+
+#### Cache Components
+
+With `cacheComponents` on in your Next.js config, the installer also adds `app/blog/[[...slug]]/loading.tsx`, which the build needs. If you turn it on later, add that file yourself: a `loading.tsx` that exports a component returning `null` or your own placeholder.
+
+Next.js then starts every blog response with a `200` status. A missing post still shows your not-found page with a `noindex` tag, but its status is `200` instead of `404`.
+
 ## License
 
 MIT

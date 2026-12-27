@@ -1,6 +1,13 @@
-import { createNextServerClient, getMetadata, extractStylesAndScripts } from '@dropinblog/react-nextjs';
+import { DropInBlogContent } from '@dropinblog/react-core';
+import {
+  createNextServerClient,
+  extractStylesAndScripts,
+  getHeadElementDescriptors,
+  getMetadata,
+} from '@dropinblog/react-nextjs';
 import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
+import { connection } from 'next/server';
 import Script from 'next/script';
 
 interface PageParams {
@@ -74,30 +81,54 @@ async function getPreview(searchParams: PageParams['searchParams']) {
   return typeof preview === 'string' ? preview : undefined;
 }
 
-export async function generateMetadata({ params, searchParams }: PageParams) {
-  const resolvedParams = await params;
-  const data = await fetchData(resolvedParams.slug, await getPreview(searchParams));
+// The API answers 404 for a missing post, category or author. Show the site's
+// not-found page for those and let other failures through.
+async function getBlogData({ params, searchParams }: PageParams) {
+  // The client's cache reads the clock, which Cache Components allows only at request time
+  await connection();
+  const { slug } = await params;
+  try {
+    return await fetchData(slug, await getPreview(searchParams));
+  } catch (error) {
+    if (error instanceof Error && /\(404\)/.test(error.message)) notFound();
+    throw error;
+  }
+}
+
+export async function generateMetadata(props: PageParams) {
+  const data = await getBlogData(props);
   return getMetadata({ data, blogBaseUrl: '/blog' });
 }
 
-export default async function BlogPage({ params, searchParams }: PageParams) {
-  const resolvedParams = await params;
-  const data = await fetchData(resolvedParams.slug, await getPreview(searchParams));
+export default async function BlogPage(props: PageParams) {
+  const data = await getBlogData(props);
   const { styles, scripts } = extractStylesAndScripts({ data, blogBaseUrl: '/blog' });
 
-  // Extract proxyjs script
-  const proxyjsScript = scripts.find(s => s.src?.includes('proxyjs'));
+  const stylesheets = getHeadElementDescriptors({ data, blogBaseUrl: '/blog' }).filter(
+    ({ tag }) => tag === 'link'
+  );
+  // The search script attaches to the search dialog and never runs again, so
+  // it waits for the first page that has one.
+  const hasSearchDialog = data.body_html?.includes('dib-search-dialog');
+  const externalScripts = scripts.filter(
+    s => s.src && (s.src !== data.head_data?.js_search || hasSearchDialog)
+  );
 
   return (
     <>
-      <style dangerouslySetInnerHTML={{ __html: styles }} suppressHydrationWarning />
-      <div dangerouslySetInnerHTML={{ __html: data.body_html || '' }} suppressHydrationWarning />
-      {proxyjsScript && (
-        <Script
-          src={proxyjsScript.src}
-          strategy="afterInteractive"
+      {stylesheets.map(({ attributes }) => (
+        <link
+          key={String(attributes?.href)}
+          rel="stylesheet"
+          href={String(attributes?.href)}
+          precedence="default"
         />
-      )}
+      ))}
+      <style dangerouslySetInnerHTML={{ __html: styles }} suppressHydrationWarning />
+      <DropInBlogContent as="div" bodyHtml={data.body_html} />
+      {externalScripts.map(({ src, type }) => (
+        <Script key={src} src={src} type={type} strategy="afterInteractive" />
+      ))}
       {scripts.filter(s => s.content).map((script, index) => (
         <Script
           key={`inline-${index}`}
