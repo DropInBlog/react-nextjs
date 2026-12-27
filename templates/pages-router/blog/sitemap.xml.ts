@@ -1,9 +1,8 @@
 import { GetServerSideProps } from 'next';
-import { createNextServerClient } from '@dropinblog/react-nextjs';
+import { createNextServerClient, getRequestOrigin } from '@dropinblog/react-nextjs';
 
-const client = createNextServerClient();
-
-export const getServerSideProps: GetServerSideProps = async ({ res }) => {
+export const getServerSideProps: GetServerSideProps = async ({ req, res }) => {
+  const client = createNextServerClient({ requestOrigin: getRequestOrigin(req.headers) });
   const data = await client.fetchSitemap();
 
   res.setHeader('Content-Type', 'application/xml');

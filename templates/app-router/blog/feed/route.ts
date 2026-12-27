@@ -1,8 +1,7 @@
-import { createNextServerClient } from '@dropinblog/react-nextjs';
+import { createNextServerClient, getRequestOrigin } from '@dropinblog/react-nextjs';
 
-const client = createNextServerClient();
-
-export async function GET() {
+export async function GET(request: Request) {
+  const client = createNextServerClient({ requestOrigin: getRequestOrigin(request.headers) });
   const data = await client.fetchFeed();
   const feedXml = (data as any).feed || data.body_html;
 

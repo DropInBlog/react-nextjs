@@ -1,8 +1,9 @@
 import { MetadataRoute } from 'next';
-import { createNextServerClient } from '@dropinblog/react-nextjs';
+import { headers } from 'next/headers';
+import { createNextServerClient, getRequestOrigin } from '@dropinblog/react-nextjs';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const client = createNextServerClient();
+  const client = createNextServerClient({ requestOrigin: getRequestOrigin(await headers()) });
 
   try {
     const data = await client.fetchSitemap();

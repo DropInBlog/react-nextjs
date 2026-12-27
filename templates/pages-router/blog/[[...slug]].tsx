@@ -3,7 +3,11 @@ import Head from 'next/head';
 import Script from 'next/script';
 import { createElement } from 'react';
 import { buildHeadDescriptors, DropInBlogContent, RenderedResponse } from '@dropinblog/react-core';
-import { createNextServerClient, extractStylesAndScripts } from '@dropinblog/react-nextjs';
+import {
+  createNextServerClient,
+  extractStylesAndScripts,
+  getRequestOrigin,
+} from '@dropinblog/react-nextjs';
 
 interface Props {
   data: RenderedResponse;
@@ -11,17 +15,7 @@ interface Props {
 
 export const getServerSideProps: GetServerSideProps<Props> = async (context) => {
   const slug = context.params?.slug as string[] | undefined;
-  const isMainList = !slug || slug.length === 0;
-
-  let requestOrigin: string | undefined;
-  if (isMainList) {
-    const host = context.req.headers.host;
-    const proto = context.req.headers['x-forwarded-proto'];
-    const isLocal = !!host && (host.startsWith('localhost') || host.startsWith('127.0.0.1'));
-    const scheme = (Array.isArray(proto) ? proto[0] : proto) ?? (isLocal ? 'http' : 'https');
-    requestOrigin = host ? `${scheme}://${host}` : undefined;
-  }
-  const client = createNextServerClient(requestOrigin ? { requestOrigin } : {});
+  const client = createNextServerClient({ requestOrigin: getRequestOrigin(context.req.headers) });
 
   try {
     let data: RenderedResponse;

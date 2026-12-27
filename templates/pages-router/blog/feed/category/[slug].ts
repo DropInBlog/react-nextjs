@@ -1,10 +1,9 @@
 import { GetServerSideProps } from 'next';
-import { createNextServerClient } from '@dropinblog/react-nextjs';
+import { createNextServerClient, getRequestOrigin } from '@dropinblog/react-nextjs';
 
-const client = createNextServerClient();
-
-export const getServerSideProps: GetServerSideProps = async ({ res, params }) => {
+export const getServerSideProps: GetServerSideProps = async ({ req, res, params }) => {
   const slug = params?.slug as string;
+  const client = createNextServerClient({ requestOrigin: getRequestOrigin(req.headers) });
   const data = await client.fetchCategoryFeed(slug);
 
   res.setHeader('Content-Type', data.content_type ?? 'application/rss+xml');
